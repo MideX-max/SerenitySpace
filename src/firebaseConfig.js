@@ -1,28 +1,25 @@
 import { initializeApp } from 'firebase/app';
-import {getAuth} from "firebase/auth"; // Authentication
-import {getFirestore} from "firebase/firestore"; // Firestore Database
-import {getStorage} from "firebase/storage"; // Storage/ file uploads 
-import { GoogleAuthProvider, signInWithPopup }from 'firebase/auth';
+import { connectAuthEmulator, getAuth } from "firebase/auth";
 
+// Load environment variables
 const firebaseConfig = {
-  apiKey: "AIzaSyB2qrx0Nylt7gzZqVw0fpl8_AHY5rhiTnI",
-  authDomain: "serenity-18ecd.firebaseapp.com",
-  projectId: "serenity-18ecd",
-  storageBucket: "serenity-18ecd.firebasestorage.app",
-  messagingSenderId: "476108924743",
-  appId: "1:476108924743:web:4b948ad8d96a677a774e62",
-  measurementId: "G-19E9SJDBGJ"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
 };
 
-//intialize firebase app
-const app = initializeApp(firebaseConfig);
-// const auth = getAuth(app);
-const  googleProvider = new GoogleAuthProvider();
+// Initialize Firebase
+// Only the explicitly selected local test mode uses disposable accounts.
+export const useEmulators = import.meta.env.DEV && import.meta.env.MODE === 'emulators';
+export const app = initializeApp(useEmulators
+  ? { projectId:'demo-serenity', apiKey:'demo-only', authDomain:'localhost' }
+  : firebaseConfig);
 
-//export firebase services
-export const auth = getAuth(app); // Authentication service
-export const db = getFirestore(app); // Firestore Database service
-export const storage = getStorage(app); // Storage service for file uploads
-
-export { googleProvider, signInWithPopup }; // Google authentication provider and sign-in function
+// Export Firebase services
+export const auth = getAuth(app);
+if (useEmulators) connectAuthEmulator(auth,'http://127.0.0.1:9099');
 

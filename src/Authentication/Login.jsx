@@ -1,45 +1,82 @@
-import React from 'react';
+import React, { useState } from 'react';
 import './Login.css';
-import gala from '../assets/galax.jpg';
-import { Link, useNavigate } from 'react-router-dom';
+import ocean from '../assets/ocean.jpg';
+import { Link } from 'react-router-dom';
 import { auth } from '../firebaseConfig';
-import { signInWithEmailAndPassword } from 'firebase/auth';
+import { accountError, login } from './account';
 
 const Login = () => {
-  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    const email = e.target[0].value;
-    const password = e.target[1].value;
+    setError('');
+    
+    if (loading) return;
+    if (!email.trim() || !password) {
+      setError('Please fill in all fields');
+      return;
+    }
+
+    setLoading(true);
 
     try {
-      await signInWithEmailAndPassword(auth, email, password);
-      console.log("Login successful!");
-      navigate("/homepage");
+      // App redirects when Firebase has actually delivered the signed-in user.
+      await login(auth, email, password);
     } catch (err) {
-      console.error("Login failed:", err.message);
-      alert(err.message);
+      setError(accountError(err,'login'));
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="login-container page-fade">
-      {/* Background */}
-      <div
-        className="bg-image-2"
-        style={{ backgroundImage: `url(${gala})` }}
+    <div className="register-container page-fade">
+      <div 
+        className="bg-image-3" 
+        style={{ backgroundImage: `url(${ocean})` }}
       ></div>
 
-      {/* Overlay */}
-      <div className="overlay-2">
-        <div className="login-content">
+      <div className="overlay-3">
+        <div className="register-content">
           <h1>Welcome Back</h1>
+          
+          {error && (
+            <div role="alert" className="error-message">
+              {error}
+            </div>
+          )}
+          
           <form onSubmit={handleLogin}>
-            <input type="email" placeholder="Email" required />
-            <input type="password" placeholder="Password" required />
-            <button type="submit">Login</button>
+            <input
+              type="email"
+              autoComplete="username"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            
+            <input
+              type="password"
+              autoComplete="current-password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            
+            <button 
+              type="submit" 
+              disabled={loading}
+            >
+              {loading ? 'Logging in...' : 'Login'}
+            </button>
           </form>
+
           <p>
             Don't have an account? <Link to="/register">Register</Link>
           </p>

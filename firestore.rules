@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function own(uid) { return signedIn() && request.auth.uid == uid; }
+    function validName(name) {
+      return name is string && name.matches('^[a-z0-9_]{3,24}$') && !name.matches('^__.*__$');
+    }
+    function claimPath(name) { return /databases/$(database)/documents/usernames/$(name); }
+    function profilePath(uid) { return /databases/$(database)/documents/profiles/$(uid); }
+    function jpeg(value, maximum) {
+      return value is string && value.size() <= maximum && value.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$');
+    }
+    // Registration checks this exact empty path before creating an Auth account.
+    // No account or username lookup is public.
+    match /registrationStatus/v1 {
+      allow get: if resource == null;
+    }
+    match /users/{uid} {
+      // Existing registration data, including email, stays private.
+      allow get: if own(uid);
+    }
+    // Reports are private to project administrators. Members can only submit.
+    match /feedback/{report} {
+      allow create: if signedIn() && own(request.resource.data.uid)
+        && request.resource.data.keys().hasOnly(['uid','category','message','page','createdAt'])
+        && request.resource.data.category in ['Bug','Suggestion','Other']
+        && request.resource.data.message is string && request.resource.data.message.size() <= 1500
+        && request.resource.data.message.matches('(?s).*\\S.*')
+        && request.resource.data.page is string && request.resource.data.page.matches('^[a-z-]{1,32}$')
+        && request.resource.data.createdAt == request.time;
+    }
+    match /usernames/{name} {
+      allow get: if signedIn();
+      allow create: if signedIn() && validName(name) && request.resource.data.keys().hasOnly(['uid'])
+        && own(request.resource.data.uid) && getAfter(profilePath(request.auth.uid)).data.username == name;
+      allow delete: if own(resource.data.uid) && getAfter(profilePath(request.auth.uid)).data.username != name;
+    }
+    match /profiles/{uid} {
+      function validLink(links, index) {
+        return links.size() <= index || (links[index] is string && links[index].size() <= 300
+          && links[index].matches('^https?://.+$'));
+      }
+      function validProfile(p) {
+        return p.keys().hasOnly(['displayName','username','bio','location','links','avatar','cover','updatedAt'])
+          && validName(p.username) && getAfter(claimPath(p.username)).data.uid == uid
+          && p.displayName is string && p.displayName.size() > 0 && p.displayName.size() <= 50
+          && p.bio is string && p.bio.size() <= 160 && p.location is string && p.location.size() <= 60
+          && p.links is list && p.links.size() <= 5
+          && validLink(p.links,0) && validLink(p.links,1) && validLink(p.links,2)
+          && validLink(p.links,3) && validLink(p.links,4)
+          && (p.avatar == '' || jpeg(p.avatar,150000))
+          && (p.cover in [1482193,189349,2662116,374870,2387873,3165335] || jpeg(p.cover,350000))
+          && p.updatedAt == request.time;
+      }
+      allow read: if signedIn();
+      allow create: if own(uid) && validProfile(request.resource.data);
+      allow update: if own(uid) && validProfile(request.resource.data)
+        && (request.resource.data.username == resource.data.username || !existsAfter(claimPath(resource.data.username)));
+    }
+    match /posts/{id} {
+      function validPost(p) {
+        return p.keys().hasOnly(['uid','text','topic','tags','image','createdAt','story'])
+          && own(p.uid) && 'displayName' in get(profilePath(p.uid)).data && p.createdAt == request.time
+          && p.text is string && p.text.size() <= 3000 && p.topic is string && p.topic.size() <= 32
+          && p.tags is list && p.tags.size() <= 30 && p.story is bool
+          && (p.image == '' || jpeg(p.image,600000))
+          && (p.image != '' || (!p.story && p.text.size() > 0));
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && validPost(request.resource.data);
+      allow delete: if own(resource.data.uid);
+    }
+  }
+}
